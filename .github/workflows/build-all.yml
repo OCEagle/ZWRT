@@ -1,0 +1,80 @@
+name: Build all devices
+
+on:
+  workflow_dispatch:
+    inputs:
+      devices:
+        description: Comma separated device symbols (empty = every enabled entry in devices.json)
+        required: false
+        type: string
+      use_docker:
+        description: Build inside docker/Dockerfile
+        required: false
+        type: boolean
+        default: true
+      toolchain_cache:
+        description: Restore/save the toolchain cache
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: build-all-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: plan matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      count: ${{ steps.m.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        env:
+          SELECT: ${{ inputs.devices }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          d = json.load(open("devices.json", encoding="utf-8"))
+          want = [s.strip() for s in (os.environ.get("SELECT") or "").split(",") if s.strip()]
+          devs = [x for x in d["devices"] if x.get("enabled", True)]
+          if want:
+              devs = [x for x in devs if x["device"] in want]
+          names = [x["device"] for x in devs]
+          if not names:
+              raise SystemExit("no device selected")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("matrix=" + json.dumps({"include": [{"device": n} for n in names]}) + "\n")
+              f.write("count=%d\n" % len(names))
+          print("devices:", names)
+          PY
+
+  build:
+    name: ${{ matrix.device }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/_build-device.yml
+    with:
+      device: ${{ matrix.device }}
+      use_docker: ${{ inputs.use_docker }}
+      toolchain_cache: ${{ inputs.toolchain_cache }}
+
+  mark:
+    name: record build marker
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Save marker for this commit
+        uses: actions/cache/save@v4
+        with:
+          path: devices.json
+          key: built-${{ github.sha }}
