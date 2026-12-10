@@ -3,6 +3,9 @@
 # Required env: TARGET, SUBTARGET, DEVICE (DEVICE ignored when STAGE=toolchain)
 # STAGE=full (default) | toolchain
 set -euo pipefail
+trap 'rc=$?; echo "::error::command failed (exit $rc): $BASH_COMMAND"' ERR
+echo "== toolchain check =="
+for c in bash make gcc git perl ccache rsync unzip wget; do printf "%-8s %s\n" "$c" "$(command -v "$c" || echo MISSING)"; done
 
 : "${TARGET:?}"; : "${SUBTARGET:?}"
 STAGE="${STAGE:-full}"
