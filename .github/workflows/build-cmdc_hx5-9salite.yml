@@ -25,6 +25,7 @@ jobs:
       DEVICE: cmdc_hx5-9salite
       TARGET: zte
       SUBTARGET: zx279133
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
       FEED_GECOOSAC: https://github.com/laipeng668/luci-app-gecoosac.git
       FEED_EASYTIER: https://github.com/EasyTier/luci-app-easytier.git
       FEED_VANTAGE: https://github.com/anothaDev/luci-theme-vantage.git
@@ -46,6 +47,22 @@ jobs:
           sudo apt-get install -y build-essential clang flex bison g++ gawk gettext git \
             libelf-dev libncurses-dev libssl-dev python3 python3-setuptools python3-dev \
             rsync unzip zlib1g-dev file wget quilt bc time ccache
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-${{ env.DEVICE }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ env.DEVICE }}-
+            ccache-
+
+      - name: Configure ccache
+        run: |
+          mkdir -p "${CCACHE_DIR}"
+          ccache --max-size=2G
+          ccache --set-config=compression=true
+          ccache -s
 
       - name: Prepare feeds (built-in + gecoosac / easytier / vantage)
         run: |
@@ -82,6 +99,7 @@ jobs:
           CONFIG_TARGET_${TARGET}=y
           CONFIG_TARGET_${TARGET}_${SUBTARGET}=y
           CONFIG_TARGET_${TARGET}_${SUBTARGET}_DEVICE_${DEVICE}=y
+          CONFIG_CCACHE=y
           CONFIG_LUCI_LANG_zh_Hans=y
           CONFIG_PACKAGE_luci-i18n-base-zh-cn=y
           CONFIG_PACKAGE_luci-i18n-firewall-zh-cn=y
@@ -89,6 +107,8 @@ jobs:
           CONFIG_PACKAGE_luci-i18n-fwupdate-zh-cn=y
           CONFIG_PACKAGE_luci-app-zte-iptv=y
           CONFIG_PACKAGE_luci-i18n-zte-iptv-zh-cn=y
+          CONFIG_PACKAGE_luci-app-flowproxy=y
+          CONFIG_PACKAGE_luci-i18n-flowproxy-zh-cn=y
           CONFIG_PACKAGE_gecoosac=y
           CONFIG_PACKAGE_luci-app-gecoosac=y
           CONFIG_PACKAGE_easytier-noweb=y
@@ -98,14 +118,22 @@ jobs:
           CONFIG_PACKAGE_luci-app-vantage=y
           CONFIG_PACKAGE_luci-i18n-vantage-zh-cn=y
           CONFIG_PACKAGE_luci-i18n-vantage-theme-zh-cn=y
+          CONFIG_PACKAGE_iperf3=y
+          CONFIG_PACKAGE_tcpdump=y
+          CONFIG_PACKAGE_htop=y
+          CONFIG_PACKAGE_curl=y
+          CONFIG_PACKAGE_nano=y
+          CONFIG_PACKAGE_rsync=y
           EOF
           make defconfig
           echo "--- selected target ---"
           grep -E '^CONFIG_TARGET_(zte|zte_zx279133)' .config | sort
           echo "--- plugin check ---"
           for p in luci-app-fwupdate luci-i18n-fwupdate-zh-cn luci-app-zte-iptv luci-i18n-zte-iptv-zh-cn \
+                   luci-app-flowproxy luci-i18n-flowproxy-zh-cn \
                    luci-app-gecoosac easytier-noweb luci-app-easytier luci-i18n-easytier-zh-cn \
-                   luci-theme-vantage luci-app-vantage luci-i18n-vantage-zh-cn luci-i18n-vantage-theme-zh-cn; do
+                   luci-theme-vantage luci-app-vantage luci-i18n-vantage-zh-cn luci-i18n-vantage-theme-zh-cn \
+                   iperf3 tcpdump htop curl nano rsync; do
             grep -q "^CONFIG_PACKAGE_$p=y" .config || { echo "::error::package $p not selected"; exit 1; }
           done
           grep -q "^CONFIG_TARGET_${TARGET}_${SUBTARGET}_DEVICE_${DEVICE}=y" .config || {
@@ -118,6 +146,10 @@ jobs:
         run: |
           set -o pipefail
           make -j"$(nproc)" 2>&1 | tee -a build.log
+
+      - name: ccache stats
+        if: always()
+        run: ccache -s || true
 
       - name: List artifacts
         if: always()
