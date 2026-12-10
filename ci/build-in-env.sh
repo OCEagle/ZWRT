@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # ZWRT zte/zx279133 build pipeline (runs inside the build container or on the runner).
-# Required env: TARGET, SUBTARGET, DEVICE
+# Required env: TARGET, SUBTARGET, DEVICE (DEVICE ignored when STAGE=toolchain)
+# STAGE=full (default) | toolchain
 set -euo pipefail
 
-: "${TARGET:?}"; : "${SUBTARGET:?}"; : "${DEVICE:?}"
+: "${TARGET:?}"; : "${SUBTARGET:?}"
+STAGE="${STAGE:-full}"
+[ "$STAGE" = "full" ] && : "${DEVICE:?}"
 FEED_GECOOSAC="${FEED_GECOOSAC:-https://github.com/laipeng668/luci-app-gecoosac.git}"
 FEED_EASYTIER="${FEED_EASYTIER:-https://github.com/EasyTier/luci-app-easytier.git}"
 FEED_VANTAGE="${FEED_VANTAGE:-https://github.com/anothaDev/luci-theme-vantage.git}"
@@ -18,7 +21,6 @@ src-git gecoosac ${FEED_GECOOSAC}
 src-git easytier ${FEED_EASYTIER}
 src-git vantage ${FEED_VANTAGE}
 EOF
-cat feeds.conf
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
@@ -36,10 +38,13 @@ exit 0
 UCI
 chmod +x files/etc/uci-defaults/99-zx279133-theme-vantage
 
-log "configure (${TARGET}/${SUBTARGET}/${DEVICE})"
+log "configure (${TARGET}/${SUBTARGET}/${DEVICE:-<toolchain>})"
 cat >> .config <<EOF
 CONFIG_TARGET_${TARGET}=y
 CONFIG_TARGET_${TARGET}_${SUBTARGET}=y
+EOF
+if [ "$STAGE" = "full" ]; then
+cat >> .config <<EOF
 CONFIG_TARGET_${TARGET}_${SUBTARGET}_DEVICE_${DEVICE}=y
 CONFIG_CCACHE=y
 CONFIG_LUCI_LANG_zh_Hans=y
@@ -67,7 +72,15 @@ CONFIG_PACKAGE_curl=y
 CONFIG_PACKAGE_nano=y
 CONFIG_PACKAGE_rsync=y
 EOF
+fi
 make defconfig
+
+if [ "$STAGE" = "toolchain" ]; then
+  log "toolchain only"
+  make tools/install toolchain/install -j"${JOBS:-$(nproc)}"
+  log "toolchain done"
+  exit 0
+fi
 
 log "verify selection"
 grep -E '^CONFIG_TARGET_(zte|zte_zx279133)' .config | sort
