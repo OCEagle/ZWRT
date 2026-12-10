@@ -97,12 +97,14 @@ for p in luci-app-fwupdate luci-i18n-fwupdate-zh-cn luci-app-zte-iptv luci-i18n-
   grep -q "^CONFIG_PACKAGE_$p=y" .config || { echo "::error::package $p not selected"; exit 1; }
 done
 
-log "download"
-make download -j8 || make download -j1 V=s
+if [ -z "${MAKE_TARGET:-}" ]; then
+  log "download"
+  make download -j8 || make download -j1 V=s
+fi
 
 log "build"
 set -o pipefail
-make -j"${JOBS:-$(nproc)}" 2>&1 | tee -a build.log
+make -j"${JOBS:-$(nproc)}" ${V:+V=$V} ${MAKE_TARGET:-world} 2>&1 | tee -a build.log
 
 log "done"
 ls -lh bin/targets/${TARGET}/${SUBTARGET}/ || true
