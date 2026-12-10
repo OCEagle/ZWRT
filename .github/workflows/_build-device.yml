@@ -136,6 +136,6 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: build-log-${DEVICE}-run${{ github.run_number }}
+          name: build-log-${{ env.DEVICE }}-run${{ github.run_number }}
           path: build.log
           if-no-files-found: warn
