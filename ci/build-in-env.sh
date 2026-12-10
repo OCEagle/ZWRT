@@ -27,6 +27,9 @@ EOF
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
+# libffi 3.4.7 InstallDev workaround (see ci/patch-libffi.py)
+python3 ci/patch-libffi.py || true
+
 log "custom files (default theme = Vantage, zh_cn UI)"
 mkdir -p files/etc/uci-defaults
 cat > files/etc/uci-defaults/99-zx279133-theme-vantage <<'UCI'
