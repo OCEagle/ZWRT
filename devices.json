@@ -1,0 +1,18 @@
+{
+  "target": "zte",
+  "subtarget": "zx279133",
+  "devices": [
+    {
+      "device": "star_sg350h",
+      "profile": "STAR SG350H",
+      "title": "STAR SG350H (SG351 / SG350 v1.1)",
+      "enabled": true
+    },
+    {
+      "device": "cmdc_hx5-9salite",
+      "profile": "CMDC HX5-9saLite",
+      "title": "CMDC HX5-9saLite (OEM F627 V6.0)",
+      "enabled": true
+    }
+  ]
+}
