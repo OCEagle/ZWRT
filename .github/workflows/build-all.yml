@@ -8,10 +8,10 @@ on:
         required: false
         type: string
       use_docker:
-        description: Build inside docker/Dockerfile
+        description: Build inside docker/Dockerfile (currently unreliable, keep false)
         required: false
         type: boolean
-        default: true
+        default: false
       toolchain_cache:
         description: Restore/save the toolchain cache
         required: false
