@@ -93,6 +93,7 @@ jobs:
           CONFIG_PACKAGE_luci-app-gecoosac=y
           CONFIG_PACKAGE_easytier-noweb=y
           CONFIG_PACKAGE_luci-app-easytier=y
+          CONFIG_PACKAGE_luci-i18n-easytier-zh-cn=y
           CONFIG_PACKAGE_luci-theme-vantage=y
           CONFIG_PACKAGE_luci-app-vantage=y
           CONFIG_PACKAGE_luci-i18n-vantage-zh-cn=y
@@ -102,9 +103,9 @@ jobs:
           echo "--- selected target ---"
           grep -E '^CONFIG_TARGET_(zte|zte_zx279133)' .config | sort
           echo "--- plugin check ---"
-          for p in luci-app-fwupdate luci-app-zte-iptv luci-app-gecoosac easytier-noweb \
-                   luci-theme-vantage luci-app-vantage luci-i18n-vantage-zh-cn \
-                   luci-i18n-vantage-theme-zh-cn; do
+          for p in luci-app-fwupdate luci-i18n-fwupdate-zh-cn luci-app-zte-iptv luci-i18n-zte-iptv-zh-cn \
+                   luci-app-gecoosac easytier-noweb luci-app-easytier luci-i18n-easytier-zh-cn \
+                   luci-theme-vantage luci-app-vantage luci-i18n-vantage-zh-cn luci-i18n-vantage-theme-zh-cn; do
             grep -q "^CONFIG_PACKAGE_$p=y" .config || { echo "::error::package $p not selected"; exit 1; }
           done
           grep -q "^CONFIG_TARGET_${TARGET}_${SUBTARGET}_DEVICE_${DEVICE}=y" .config || {
