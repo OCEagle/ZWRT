@@ -25,6 +25,11 @@ jobs:
     name: follow fxfall/ZWRT@next
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BRANCH }}
+
       - name: Compare upstream with fork
         id: cmp
         env:
@@ -42,11 +47,7 @@ jobs:
           fi
           status=$(gh api "repos/${REPO}/compare/${ours}...${up}" --jq .status || echo unknown)
           echo "compare : $status"
-          if [ "$status" = "ahead" ] || [ "$status" = "diverged" ] || [ "$ours" = "none" ]; then
-            echo "state=need-sync" >> "$GITHUB_OUTPUT"
-          else
-            echo "state=up-to-date" >> "$GITHUB_OUTPUT"
-          fi
+          echo "state=need-sync" >> "$GITHUB_OUTPUT"
 
       - name: Sync fork from upstream
         id: sync
@@ -56,12 +57,12 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if gh api -X POST "repos/${REPO}/merge-upstream" -f branch="${BRANCH}"; then
+          if gh api -X POST "repos/${REPO}/merge-upstream" -f branch="${BRANCH}" >/dev/null; then
             head=$(gh api "repos/${REPO}/commits/${BRANCH}" --jq .sha)
             echo "head=$head" >> "$GITHUB_OUTPUT"
             echo "synced to $head"
           else
-            echo "::warning::merge-upstream failed, will retry next run"
+            echo "::warning::merge-upstream failed (likely a conflict with local commits), will retry next run"
           fi
 
       - name: Already built this commit?
@@ -76,6 +77,12 @@ jobs:
         if: steps.sync.outputs.head != '' && steps.marker.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          gh workflow run build-all.yml --ref "${BRANCH}" \
-            -f use_docker=false -f toolchain_cache=true
+          set -euo pipefail
+          gh workflow run build-all.yml \
+            --repo "$REPO" \
+            --ref "${BRANCH}" \
+            -f use_docker=false \
+            -f toolchain_cache=true
+          echo "dispatched build-all on ${BRANCH} for ${head:-current head}"
