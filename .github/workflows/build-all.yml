@@ -1,17 +1,13 @@
 name: Build all devices
 
-# Builds come straight from the upstream tree (fxfall/ZWRT@next) with this fork's
-# CI files overlaid, so the fork never has to be merged with upstream first.
+# Builds the upstream tree (fxfall/ZWRT@next) with this fork's CI overlay.
+# Upstream HEAD is resolved first so every artifact is traceable to a commit.
 
 on:
   workflow_dispatch:
     inputs:
       devices:
         description: Comma separated device symbols (empty = every enabled entry in devices.json)
-        required: false
-        type: string
-      source_sha:
-        description: Upstream commit to build (empty = upstream next HEAD)
         required: false
         type: string
       use_docker:
@@ -30,7 +26,7 @@ permissions:
   actions: write
 
 concurrency:
-  group: build-all-${{ inputs.source_sha || github.ref }}
+  group: build-all-next
   cancel-in-progress: false
 
 jobs:
@@ -40,12 +36,17 @@ jobs:
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
       count: ${{ steps.m.outputs.count }}
+      source_sha: ${{ steps.m.outputs.source_sha }}
     steps:
       - uses: actions/checkout@v4
       - id: m
         env:
           SELECT: ${{ inputs.devices }}
         run: |
+          set -euo pipefail
+          sha=$(git ls-remote https://github.com/fxfall/ZWRT next | cut -f1)
+          echo "upstream next = $sha"
+          echo "source_sha=$sha" >> "$GITHUB_OUTPUT"
           python3 - <<'PY'
           import json, os
           d = json.load(open("devices.json", encoding="utf-8"))
@@ -72,17 +73,16 @@ jobs:
     uses: ./.github/workflows/_build-device.yml
     with:
       device: ${{ matrix.device }}
-      source_sha: ${{ inputs.source_sha }}
       use_docker: ${{ inputs.use_docker }}
       toolchain_cache: ${{ inputs.toolchain_cache }}
 
   mark:
     name: record build marker
-    needs: build
+    needs: [plan, build]
     runs-on: ubuntu-latest
     steps:
-      - name: Save marker for this source commit
+      - name: Save marker for this upstream commit
         uses: actions/cache/save@v4
         with:
           path: devices.json
-          key: built-${{ inputs.source_sha || github.sha }}
+          key: built-${{ needs.plan.outputs.source_sha }}
