@@ -1,5 +1,8 @@
 name: _build-device
 
+# Builds from the UPSTREAM tree (fxfall/ZWRT@next) and overlays this fork's CI
+# files on top, so no fork<->upstream merge is needed for a build to run.
+
 on:
   workflow_call:
     inputs:
@@ -7,6 +10,11 @@ on:
         description: Device symbol (e.g. star_sg350h)
         required: true
         type: string
+      source_sha:
+        description: Upstream commit to build (empty = upstream next HEAD)
+        required: false
+        type: string
+        default: ""
       use_docker:
         description: Build inside docker/Dockerfile (currently unreliable, keep false)
         required: false
@@ -46,8 +54,28 @@ jobs:
           sudo apt-get clean
           df -h /
 
-      - name: Checkout
+      - name: Checkout upstream source
         uses: actions/checkout@v4
+        with:
+          repository: fxfall/ZWRT
+          ref: ${{ inputs.source_sha != '' && inputs.source_sha || 'next' }}
+          fetch-depth: 1
+
+      - name: Checkout CI files from this fork
+        uses: actions/checkout@v4
+        with:
+          path: .ci
+          fetch-depth: 1
+
+      - name: Overlay CI files
+        run: |
+          set -euo pipefail
+          echo "source commit: $(git rev-parse HEAD)"
+          echo "source date  : $(git log -1 --format=%cI)"
+          rm -rf ci docker
+          cp -a .ci/ci ci
+          cp -a .ci/docker docker
+          ls -l ci docker | head -20
 
       - name: Install build dependencies
         run: |
@@ -63,7 +91,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ccache-${{ inputs.device }}-${{ github.sha }}
+          key: ccache-${{ inputs.device }}-${{ inputs.source_sha || github.sha }}
           restore-keys: |
             ccache-${{ inputs.device }}-
             ccache-
@@ -76,7 +104,7 @@ jobs:
             staging_dir
             build_dir/host
             build_dir/toolchain-*
-          key: toolchain-${{ env.SUBTARGET }}-${{ github.sha }}
+          key: toolchain-${{ env.SUBTARGET }}-${{ inputs.source_sha || github.sha }}
           restore-keys: |
             toolchain-${{ env.SUBTARGET }}-
 
@@ -110,7 +138,7 @@ jobs:
         if: inputs.toolchain_cache && success()
         uses: actions/cache/save@v4
         with:
-          key: toolchain-${{ env.SUBTARGET }}-${{ github.sha }}
+          key: toolchain-${{ env.SUBTARGET }}-${{ inputs.source_sha || github.sha }}
           path: |
             staging_dir
             build_dir/host
