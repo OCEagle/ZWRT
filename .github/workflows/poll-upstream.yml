@@ -1,7 +1,7 @@
 name: Poll upstream (next)
 
-# Upstream fxfall/ZWRT switched its default branch to `next`.
-# This fork mirrors `next` and builds from it.
+# Upstream fxfall/ZWRT develops on `next`. This fork mirrors it and builds from it.
+# The build reads the upstream tree directly, so a failed fork sync never blocks CI.
 
 on:
   schedule:
@@ -30,59 +30,52 @@ jobs:
         with:
           ref: ${{ env.BRANCH }}
 
-      - name: Compare upstream with fork
-        id: cmp
+      - name: Resolve upstream head
+        id: up
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          up=$(gh api "repos/${UPSTREAM_REPO}/commits/${BRANCH}" --jq .sha)
-          ours=$(gh api "repos/${REPO}/commits/${BRANCH}" --jq .sha || echo none)
-          echo "upstream: $up"
-          echo "fork    : $ours"
-          if [ "$up" = "$ours" ]; then
-            echo "state=up-to-date" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          status=$(gh api "repos/${REPO}/compare/${ours}...${up}" --jq .status || echo unknown)
-          echo "compare : $status"
-          echo "state=need-sync" >> "$GITHUB_OUTPUT"
+          sha=$(gh api "repos/${UPSTREAM_REPO}/commits/${BRANCH}" --jq .sha)
+          msg=$(gh api "repos/${UPSTREAM_REPO}/commits/${BRANCH}" --jq '.commit.message | split("\n")[0]')
+          echo "head=$sha" >> "$GITHUB_OUTPUT"
+          echo "upstream ${BRANCH} @ $sha"
+          echo "  $msg"
 
-      - name: Sync fork from upstream
-        id: sync
-        if: steps.cmp.outputs.state == 'need-sync'
+      # Best effort: keep the fork's branch in sync for humans browsing it.
+      # A merge conflict here must not block the build.
+      - name: Sync fork branch (best effort)
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          set -euo pipefail
-          if gh api -X POST "repos/${REPO}/merge-upstream" -f branch="${BRANCH}" >/dev/null; then
-            head=$(gh api "repos/${REPO}/commits/${BRANCH}" --jq .sha)
-            echo "head=$head" >> "$GITHUB_OUTPUT"
-            echo "synced to $head"
-          else
-            echo "::warning::merge-upstream failed (likely a conflict with local commits), will retry next run"
-          fi
+          gh api -X POST "repos/${REPO}/merge-upstream" -f branch="${BRANCH}" >/dev/null \
+            && echo "fork ${BRANCH} fast-forwarded" \
+            || echo "::warning::merge-upstream failed (fork has local commits); builds still use upstream directly"
 
       - name: Already built this commit?
         id: marker
-        if: steps.sync.outputs.head != ''
         uses: actions/cache/restore@v4
         with:
           path: .build-marker
-          key: built-${{ steps.sync.outputs.head }}
+          key: built-${{ steps.up.outputs.head }}
 
       - name: Trigger build-all on next
-        if: steps.sync.outputs.head != '' && steps.marker.outputs.cache-hit != 'true'
+        if: steps.marker.outputs.cache-hit != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          SHA: ${{ steps.up.outputs.head }}
         run: |
-          set -euo pipefail
           gh workflow run build-all.yml \
             --repo "$REPO" \
             --ref "${BRANCH}" \
+            -f source_sha="$SHA" \
             -f use_docker=false \
             -f toolchain_cache=true
-          echo "dispatched build-all on ${BRANCH} for ${head:-current head}"
+          echo "dispatched build-all for $SHA"
+
+      - name: Nothing to do
+        if: steps.marker.outputs.cache-hit == 'true'
+        run: echo "commit ${{ steps.up.outputs.head }} was already built"
