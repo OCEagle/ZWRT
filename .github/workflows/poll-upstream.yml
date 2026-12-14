@@ -1,7 +1,8 @@
 name: Poll upstream (next)
 
-# Upstream fxfall/ZWRT develops on `next`. This fork mirrors it and builds from it.
-# The build reads the upstream tree directly, so a failed fork sync never blocks CI.
+# Upstream fxfall/ZWRT develops on `next`.
+# Every 6h: if upstream moved, dispatch a build (builds read the upstream tree
+# directly, so a fork sync conflict can never block CI).
 
 on:
   schedule:
@@ -42,8 +43,8 @@ jobs:
           echo "upstream ${BRANCH} @ $sha"
           echo "  $msg"
 
-      # Best effort: keep the fork's branch in sync for humans browsing it.
-      # A merge conflict here must not block the build.
+      # Best effort: keeps the fork's branch readable for humans. A conflict here
+      # must never block the build, which reads upstream directly.
       - name: Sync fork branch (best effort)
         continue-on-error: true
         env:
@@ -52,7 +53,7 @@ jobs:
         run: |
           gh api -X POST "repos/${REPO}/merge-upstream" -f branch="${BRANCH}" >/dev/null \
             && echo "fork ${BRANCH} fast-forwarded" \
-            || echo "::warning::merge-upstream failed (fork has local commits); builds still use upstream directly"
+            || echo "::warning::merge-upstream failed (fork has local commits); builds use upstream directly"
 
       - name: Already built this commit?
         id: marker
@@ -66,15 +67,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          SHA: ${{ steps.up.outputs.head }}
         run: |
           gh workflow run build-all.yml \
             --repo "$REPO" \
             --ref "${BRANCH}" \
-            -f source_sha="$SHA" \
             -f use_docker=false \
             -f toolchain_cache=true
-          echo "dispatched build-all for $SHA"
+          echo "dispatched build-all for ${{ steps.up.outputs.head }}"
 
       - name: Nothing to do
         if: steps.marker.outputs.cache-hit == 'true'
